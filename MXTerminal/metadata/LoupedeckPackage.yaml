@@ -1,0 +1,13 @@
+type: plugin4
+name: MXTerminal
+displayName: MX Terminal
+version: 1.5.0
+author: Local
+description: Choose an iTerm2 window or open a new one.
+pluginFileName: MXTerminalPlugin.dll
+pluginFolderMac: .
+supportedDevices:
+    - MxCreativeKeypad
+pluginCapabilities:
+    - HasNoApplication
+    - NoUserInputEmulation

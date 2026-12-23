@@ -1,0 +1,12 @@
+type: plugin4
+name: MXSpotify
+displayName: MX Spotify
+version: 1.9.6
+author: Local
+description: Now playing, seek, shuffle, repeat and Spotify volume.
+pluginFileName: MXSpotifyPlugin.dll
+pluginFolderMac: .
+supportedDevices:
+    - MxCreativeKeypad
+pluginCapabilities:
+    - HasNoApplication

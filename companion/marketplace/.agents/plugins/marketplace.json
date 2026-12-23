@@ -1,0 +1,10 @@
+{
+  "name": "orimovo-mx",
+  "interface": {"displayName": "Orimovo MX"},
+  "plugins": [{
+    "name": "mx-keypad",
+    "source": {"source": "local", "path": "./plugins/mx-keypad"},
+    "policy": {"installation": "AVAILABLE", "authentication": "ON_INSTALL"},
+    "category": "Productivity"
+  }]
+}

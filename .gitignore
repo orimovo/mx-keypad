@@ -1,0 +1,12 @@
+/build/
+/dist/
+/.tools/
+bin/
+obj/
+__pycache__/
+*.exe
+*.dll
+*.lplug4
+.DS_Store
+windows/Spotify/publish/
+/.tools

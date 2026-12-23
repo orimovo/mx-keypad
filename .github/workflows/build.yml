@@ -1,0 +1,51 @@
+name: Build MX Keypad
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-15
+            target: macOS-arm64
+          - os: windows-2025
+            target: Windows-x64
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Test companion
+        run: python -IB -m unittest discover -s companion
+      - name: Install Logitech packager
+        run: dotnet tool install LogiPluginTool --tool-path .tools --version 6.5.0.3944
+      - name: Compile and test macOS helpers
+        if: runner.os == 'macOS'
+        run: zsh build_helpers.zsh
+      - name: Compile Windows helpers
+        if: runner.os == 'Windows'
+        run: ./windows/build_helpers.ps1
+      - name: Build and verify plugins
+        run: python -B build.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MX-Keypad-${{ matrix.target }}
+          path: dist/
+          include-hidden-files: true
+          if-no-files-found: error

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>CFBundleIdentifier</key><string>local.mxkeypad.TerminalWindow</string>
+  <key>CFBundleName</key><string>MX Terminal</string>
+  <key>NSAppleEventsUsageDescription</key><string>Show Terminal or iTerm2 windows, active title and activity on your keypad, then open a new window or select the one you choose.</string>
+</dict></plist>

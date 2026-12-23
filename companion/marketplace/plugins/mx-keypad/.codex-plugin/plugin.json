@@ -1,0 +1,12 @@
+{
+  "name": "mx-keypad",
+  "version": "1.0.1",
+  "description": "Check the local MX companion and signal ChatGPT activity to your keypad.",
+  "skills": "./skills/",
+  "mcpServers": "./.mcp.json",
+  "interface": {
+    "displayName": "MX Keypad",
+    "shortDescription": "Check the companion and send a keypad status.",
+    "developerName": "Orimovo"
+  }
+}

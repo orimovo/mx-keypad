@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <AssemblyName>MX$(Plugin)Plugin</AssemblyName>
+    <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
+    <GenerateTargetFrameworkAttribute>false</GenerateTargetFrameworkAttribute>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <DefineConstants Condition="'$(OS)'=='Windows_NT'">WINDOWS</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageDownload Include="LogiPluginApi" Version="[6.4.2.3567]" />
+    <Reference Include="PluginApi" HintPath="$(NuGetPackageRoot)logipluginapi/6.4.2.3567/lib/net10.0/PluginApi.dll" Private="false" />
+    <Compile Include="MX$(Plugin)Application.cs"/>
+    <Compile Include="MX$(Plugin).cs" Condition="'$(OS)'!='Windows_NT' or ('$(Plugin)'!='Budsy' and '$(Plugin)'!='Superwhisper')"/>
+    <Compile Include="Live.cs;RunFolder.cs;TerminalAI.cs" Condition="'$(Plugin)'=='Agents'"/>
+    <Compile Include="Speech.cs" Condition="'$(Plugin)'=='Superwhisper' and '$(OS)'!='Windows_NT'"/>
+    <Compile Include="windows/$(Plugin)/MX$(Plugin).cs" Condition="'$(OS)'=='Windows_NT' and ('$(Plugin)'=='Budsy' or '$(Plugin)'=='Superwhisper')"/>
+    <Compile Include="windows/Terminal/TerminalWindows.cs" Condition="'$(OS)'=='Windows_NT' and '$(Plugin)'=='Terminal'"/>
+  </ItemGroup>
+</Project>

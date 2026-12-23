@@ -1,0 +1,13 @@
+{
+  "mcpServers": {
+    "mx_keypad": {
+      "command": "/Library/Developer/CommandLineTools/usr/bin/python3",
+      "args": [
+        "-IB",
+        "mcp_bridge.py",
+        "ChatGPT"
+      ],
+      "cwd": "."
+    }
+  }
+}

@@ -1,0 +1,13 @@
+type: plugin4
+name: MXBudsy
+displayName: MX Budsy
+version: 1.5.1
+author: Local
+description: Background Galaxy Buds controls through Budsy MX.
+pluginFileName: MXBudsyPlugin.dll
+pluginFolderMac: .
+supportedDevices:
+    - MxCreativeKeypad
+pluginCapabilities:
+    - HasNoApplication
+    - NoUserInputEmulation
