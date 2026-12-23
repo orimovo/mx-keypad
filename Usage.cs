@@ -124,7 +124,7 @@ public abstract class UsageFolder:PluginDynamicFolder {
         if(p=="2")Local.Open(app=="Codex"?"https://chatgpt.com/codex/settings/usage":"https://claude.ai/settings/usage");
     }
     public override BitmapImage GetButtonImage(PluginImageSize size)=>
-        ChatStats.Render(cover??new Gauge(app,"Usage","Details",Screen.Mint),size);
+        ChatStats.Render(cover??new Gauge(app,"Usage","Details",Screen.Mint),size,folder:true);
     public override BitmapImage GetCommandImage(string p,PluginImageSize size){
         if(p=="0"){
             using var b=new BitmapBuilder(size);

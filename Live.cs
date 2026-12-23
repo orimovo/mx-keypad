@@ -269,7 +269,7 @@ internal sealed class ChatStats {
         var state=current;
         return Render(state.App!="" && p!=null && p.StartsWith(state.App,StringComparison.Ordinal)?state.At(p.Substring(state.App.Length)):null,size);
     }
-    internal static BitmapImage Render(Gauge g,PluginImageSize size){
+    internal static BitmapImage Render(Gauge g,PluginImageSize size,bool folder=false){
         using var b=new BitmapBuilder(size);
         int w=b.Width,h=b.Height;
         b.Clear(0xff101826u);
@@ -312,12 +312,13 @@ internal sealed class ChatStats {
         }
         var ink=BitmapColor.FromRgb(g.Color);
         bool ring=g.Percent>=0;
+        float radius=folder?.21f:.235f;
         if(ring)for(int i=0;i<144;i++){
             float a=(float)((i-36)*Math.PI/72);
-            b.FillCircle(w*(.5f+.235f*MathF.Cos(a)),h*(.503f+.235f*MathF.Sin(a)),w*.022f,
+            b.FillCircle(w*(.5f+radius*MathF.Cos(a)),h*((folder?.54f:.503f)+radius*MathF.Sin(a)),w*.022f,
                 i*100<144*g.Percent?ink:BitmapColor.FromRgb(0x30415a));
         }
-        b.DrawText(g.Label,0,0,w,h*22/100,ink,fontSize:w/7);
+        b.DrawText(g.Label,0,folder?h/10:0,w,h*22/100,ink,fontSize:folder?w/8:w/7);
         int chars=ring?7:10;
         string value=g.Value;
         if(!ring && value.Length>chars && g.Foot.Length==0){
@@ -328,8 +329,8 @@ internal sealed class ChatStats {
             b.DrawText(rest,0,h/2,w,h/4,BitmapColor.White,fontSize:rest.Length>9?w/9:w/7);
             return b.ToImage();
         }
-        int font=Math.Min(ring?w/5:w/4,(int)(w*(ring?.675:1.36)/Math.Max(value.Length,1)));
-        b.DrawText(value,0,h*27/100,w,h*46/100,BitmapColor.White,fontSize:font);
+        int font=Math.Min(ring?w/5:w/4,(int)(w*(ring?(value.Length>5?.57:.65):1.36)/Math.Max(value.Length,1)));
+        b.DrawText(value,0,h*(folder?31:27)/100,w,h*46/100,BitmapColor.White,fontSize:font);
         b.DrawText(g.Foot,0,h*80/100,w,h/5,BitmapColor.White,fontSize:g.Foot.Length>10?w/10:g.Foot.Length>6?w/8:w/7);
         return b.ToImage();
     }
