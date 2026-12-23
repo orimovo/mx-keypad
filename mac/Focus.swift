@@ -44,7 +44,7 @@ enum App: String {
         let pieces=label.components(separatedBy:" · ")
         guard pieces.count==1 || (pieces.count==2 && Level.parse(pieces[1]) != nil) else {return nil}
         let pattern = self == .codex ?
-            #"(?i:GPT-[0-9](?:\.[0-9])?(?:[- ](?:Codex|Pro|Mini|Nano|Max)){0,2}|o[1-9](?:-mini)?)"# :
+            #"(?i:GPT[- ][0-9](?:\.[0-9])?(?:[- ](?:Astra|Codex|Pro|Mini|Nano|Max)){0,2}|o[1-9](?:-mini)?)"# :
             #"(?i:(?:Claude )?(?:Opus|Sonnet|Haiku)(?: [0-9](?:\.[0-9])?)?(?: \(1M\))?)"#
         return pieces[0].matches(pattern) ? pieces[0] : nil
     }
@@ -176,11 +176,15 @@ enum ChatMode {
 }
 
 enum Action:String {
-    case cycle="--cycle", model="--model", mode="--mode", approval="--approval", speech="--speech"
+    case compact="--compact", cycle="--cycle", model="--model", mode="--mode", approval="--approval", speech="--speech"
     func selector(_ app:App,_ labels:[String],id:String?) -> String? {
         let text=labels.filter{!$0.isEmpty}
         guard !text.isEmpty else {return nil}
         switch self {
+        case .compact:
+            let exact=["compact context","compact conversation","compact chat","compact thread","compact conversation history","compact context now","/compact"]
+            guard text.allSatisfy({exact.contains($0.lowercased())}) else {return nil}
+            return "ok"
         case .speech:
             guard text.allSatisfy({["dictate","dictate a message","start dictation"].contains($0.lowercased())}) else {return nil}
             return "dictation"
@@ -207,7 +211,7 @@ enum Action:String {
         case .mode: return ChatMode.parse(value)
         case .model: return app.model(value)
         case .cycle: return Level.parse(value)?.rawValue
-        case .approval,.speech: return nil
+        case .approval,.speech,.compact: return nil
         }
     }
     func next(_ current:String,_ ordered:[String]) -> String? {
@@ -220,7 +224,7 @@ enum Action:String {
             return ordered[1-index]
         case .model: return ordered[(index+1)%ordered.count]
         case .cycle: return Level.parse(current)?.next(ordered.compactMap(Level.parse))?.rawValue
-        case .approval,.speech: return nil
+        case .approval,.speech,.compact: return nil
         }
     }
 }
@@ -454,6 +458,47 @@ extension Reader {
             return AXUIElementPerformAction(node,"AXPress" as CFString) == .success
         }
         guard sameChat() else {return nil}
+        if action == .compact {
+            // Never type a slash command, send Return, or read or replace a draft.
+            // Only invoke a native action or a suggestion already linked to the
+            // focused composer. Embedded browser and transcript buttons are out of scope.
+            func targets()->[Node] {
+                var candidates=[Node]()
+                func include(_ node:Node) {
+                    guard value(node)=="ok",attr(node,"AXEnabled") as? Bool==true,
+                          !candidates.contains(where:{CFEqual($0,node)}) else {return}
+                    candidates.append(node)
+                }
+                if let bar=element(app,"AXMenuBar") {
+                    for group in children(bar) where ["Chat","Conversation","Thread"].contains(string(group,"AXTitle")) {
+                        if let popup=menu(group) {
+                            for entry in children(popup,maximum:96) where string(entry,"AXRole")=="AXMenuItem" {
+                                include(entry)
+                            }
+                        }
+                    }
+                }
+                if !candidates.isEmpty {return candidates}
+                var inComposer=false
+                composer(app) { control in
+                    inComposer=true
+                    if string(control,"AXRole")=="AXButton" {include(control)}
+                }
+                if inComposer,let field=element(app,"AXFocusedUIElement"),
+                   attr(field,"AXNumberOfCharacters") as? Int==0,let popup=menu(field) {
+                    for item in children(popup) where ["AXMenuItem","AXListBoxOption"].contains(string(item,"AXRole")) {
+                        include(item)
+                    }
+                }
+                return candidates
+            }
+            let first=targets()
+            guard first.count==1,sameChat() else {return nil}
+            let checked=targets()
+            guard checked.count==1,CFEqual(checked[0],first[0]),sameChat(),value(first[0])=="ok",
+                  press(first[0]) else {return nil}
+            return "ok"
+        }
         var matches=[(Node,String)]()
         composer(app) { button in
             guard let candidate=value(button) else {return}
@@ -744,6 +789,17 @@ selection.selector("Ask for approval")
 precondition(selection.line=="Codex\ttitle\tTest\t-\t-\t-\tAsk for approval")
 precondition(Action.model.selector(.codex,["GPT-5.4 · High","Select model"],id:nil)=="GPT-5.4")
 precondition(Action.model.selector(.claude,["Model: Opus 4.7"],id:nil)=="Opus 4.7")
+precondition(Action.model.selector(.codex,["GPT-6.3-Astra · Medium"],id:nil)=="GPT-6.3-Astra")
+precondition(Action.model.selector(.claude,["Claude Sonnet 5.6"],id:nil)=="Claude Sonnet 5.6")
+for provider in [App.codex,App.claude] {
+    precondition(Action.compact.selector(provider,["Compact conversation","/compact"],id:nil)=="ok")
+    for bad in ["Send","/compact now","Compact and send","Compact view","Context","Delete","Confirm",""] {
+        precondition(Action.compact.selector(provider,[bad],id:nil)==nil)
+    }
+    precondition(Action.compact.selector(provider,["Compact context","Send"],id:nil)==nil)
+    precondition(Reference(provider,"none",action:.compact)==nil)
+}
+print("PASS: exact compaction actions, model labels and missing chat")
 precondition(Action.model.next("GPT-5.4",["GPT-5.2","GPT-5.4"])=="GPT-5.2")
 precondition(Action.model.next("GPT-5.4",["GPT-5.4","GPT-5.4"])==nil)
 for provider in [App.codex,App.claude] {

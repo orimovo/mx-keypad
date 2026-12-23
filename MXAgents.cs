@@ -17,13 +17,13 @@ public sealed class MXAgentsPlugin : Plugin {
     public override void Unload() {}
 }
 
-internal record Session(string App, string Id, string Status, string Label, string Folder, string Route, string Scope="Other", string Parent="-",long Started=0,int Context=-1,string Model="-",string Mode="-",string Effort="-") {
+internal record Session(string App, string Id, string Status, string Label, string Folder, string Route, string Scope="Other", string Parent="-",long Started=0,int Context=-1,string Model="-",string Mode="-",string Effort="-",string Permission="-") {
     public string Short => Id.Length>=8 ? Id.Substring(Id.Length-4,4).ToUpperInvariant() : "";
     public static Session[] Read()=>Parse(Local.Python("sessions.py",null));
     public static Session[] Parse(string data)=>data.Split('\n',StringSplitOptions.RemoveEmptyEntries)
-        .Select(line=>line.Split('\t')).Where(v=>v.Length==13)
+        .Select(line=>line.Split('\t')).Where(v=>v.Length is 13 or 14)
         .Select(v=>new Session(v[0],v[1],v[2],v[3],v[4],v[5],v[6],v[7],
-            long.TryParse(v[8],out long started)?started:0,int.TryParse(v[9],out int used)?used:-1,v[10],v[11],v[12])).ToArray();
+            long.TryParse(v[8],out long started)?started:0,int.TryParse(v[9],out int used)?used:-1,v[10],v[11],v[12],v.Length==14?v[13]:"-")).ToArray();
 }
 internal static class Companion {
     internal record Event(string provider,string id,string status,double time,string parent=null);

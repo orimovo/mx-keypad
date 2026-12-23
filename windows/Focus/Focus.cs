@@ -34,9 +34,17 @@ static class Labels {
         var m=Regex.Match(raw,"^(?:"+pattern+")$",RegexOptions.IgnoreCase|RegexOptions.CultureInvariant);
         return m.Success?m.Groups["value"].Value:null;
     }
+    public static bool Compact(string text){
+        switch((text??"").ToLowerInvariant()){
+            case "compact context":case "compact conversation":case "compact chat":
+            case "compact thread":case "compact conversation history":case "compact context now":
+            case "/compact":return true;
+            default:return false;
+        }
+    }
     public static string Model(string app,string text){
         string pattern=app=="Claude"?@"(?:Claude )?(?:Opus|Haiku|Sonnet)(?: [0-9](?:\.[0-9])?)?(?: \(1M\))?":
-            @"GPT[- ][0-9](?:\.[0-9])?(?:[- ](?:Codex|Pro|Mini|Max|Nano)){0,2}|o[1-9](?:-mini)?";
+            @"GPT[- ][0-9](?:\.[0-9])?(?:[- ](?:Astra|Codex|Pro|Mini|Max|Nano)){0,2}|o[1-9](?:-mini)?";
         return Parse(text,@"(?:Model: )?(?<value>"+pattern+@")(?: · (?:Low|Medium|High|XHigh|Extra high))?");
     }
     public static string Effort(string text,bool choice=false){
@@ -213,6 +221,15 @@ sealed class Focus {
             return Press(button,label,false)?"ok":null;
         }
         if(args.Length!=2)return null;
+        if(args[0]=="--compact"){
+            // Never type a command. Only a unique native control in the
+            // recognised focused composer can initiate compaction.
+            Func<Element,bool> compact=e=>e.Current.ControlType==ControlType.Button && Labels.Compact(e.Current.Name);
+            var button=buttons.SingleOrDefault(compact);
+            if(button==null || !Valid() || !Element.Equals(button,Composer().SingleOrDefault(compact)))return null;
+            string caption=button.Current.Name;
+            return Labels.Compact(caption) && Press(button,caption,false)?"ok":null;
+        }
         Func<string,string> parse;
         switch(args[0]){
             case "--model":parse=t=>Labels.Model(app,t);break;

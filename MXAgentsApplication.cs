@@ -1,5 +1,5 @@
 [assembly: System.Runtime.Versioning.TargetFramework(".NETCoreApp,Version=v10.0")]
-[assembly: System.Reflection.AssemblyVersion("1.9.1.0")]
+[assembly: System.Reflection.AssemblyVersion("1.10.0.0")]
 
 namespace Loupedeck.MXAgentsPlugin
 {

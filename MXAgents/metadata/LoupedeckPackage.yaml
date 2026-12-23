@@ -1,7 +1,7 @@
 type: plugin4
 name: MXAgents
 displayName: MX Agents
-version: 1.9.1
+version: 1.10.0
 author: Local
 description: Local Codex and Claude session status, navigation and project folders.
 pluginFileName: MXAgentsPlugin.dll
