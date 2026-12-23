@@ -6,7 +6,13 @@ import mx_win
 HOME=Path.home()
 UUID=r'[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}'
 def workspace(cwd,origin='',home=HOME):
-    # Use a remote owner ahead of folder names, including for nested worktrees.
+    # Match only explicitly configured GitHub owners.
+    try:
+        config=home/'.mx-keypad'/'owners.txt'
+        if config.stat().st_size>16384:return 'Other'
+        owners=[line.strip().split('\t')[0].lower() for line in config.read_text(encoding='utf-8-sig').splitlines()[:2]]
+    except (OSError, UnicodeError):return 'Other'
+    if not any(owners):return 'Other'
     cwd=mx_win.drive(cwd)
     if not cwd or not mx_win.local(Path(cwd)):return 'Other'
     path=Path(cwd).resolve()
@@ -19,12 +25,9 @@ def workspace(cwd,origin='',home=HOME):
             origin=r.stdout.strip()
         except (OSError,UnicodeError,subprocess.TimeoutExpired):pass
     if origin:
-        match=re.search(r'(?:^|@|://)github\.com[:/]([^/]+)/',origin,re.I)
-        if match:
-            return {'work':'Work','orimovo':'Orimovo'}.get(match[1].lower(),'Other')
-        return 'Other'
-    if home/'Orimovo' in path.parents or path==home/'Orimovo':return 'Orimovo'
-    if home/'Work' in path.parents or home/'Documents'/'Work Docs' in path.parents:return 'Work'
+        match=re.search(r'(?:^|@|://)github\.com[:/]([a-zA-Z0-9][a-zA-Z0-9-]{0,38})/',origin,re.I)
+        if match and match[1].lower() in owners:
+            return 'Workspace'+str(owners.index(match[1].lower())+1)
     return 'Other'
 
 def hierarchy(rows,active):

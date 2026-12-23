@@ -31,7 +31,7 @@ def database(home):
 
 
 def archived(home,scope):
-    if scope not in ('All','Work','Orimovo'):
+    if scope not in ('All','Workspace1','Workspace2'):
         return
     with database(home) as db:
         # Never select the preview, message content or auto-filled title. Some

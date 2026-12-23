@@ -364,7 +364,17 @@ final class Reader {
                 continue
             }
             if role=="AXWebArea" {
-                result.document(string(node,"AXDocument") ?? string(node,"AXURL"))
+                let route=string(node,"AXURL")
+                if result.app == .codex {
+                    // The desktop shell has a generic window title. Embedded browser
+                    // pages must never supply chat identity, even on chatgpt.com.
+                    guard let route,let url=URLComponents(string:route),
+                          url.scheme=="app",url.host=="-",url.user==nil,url.port==nil else {continue}
+                    result.document(route)
+                    if url.path=="/index.html" {result.addTitle(string(node,"AXTitle"))}
+                } else {
+                    result.document(string(node,"AXDocument") ?? route)
+                }
             }
             let sidebar=nav || ["AXLandmarkNavigation","AXSidebar","AXSourceList"].contains(sub)
             let container=["AXWindow","AXGroup","AXTabGroup","AXToolbar","AXSplitGroup","AXScrollArea","AXWebArea"].contains(role)

@@ -55,7 +55,7 @@ internal static class Local {
     }
 }
 internal record Gauge(string Label,string Value,string Foot,uint Color,int Percent=-1);
-internal record Dashboard(string App="",string Reference="",Session Chat=null,Gauge Short=null,Gauge Weekly=null,string Warning="",string Approval="",bool Limited=false,string Voice=""){
+internal record Dashboard(string App="",string Reference="",Session Chat=null,Gauge Short=null,Gauge Weekly=null,string Warning="",string Approval="",bool Limited=false,string Voice="",bool Connected=false,string AppSignal=""){
     public string VoiceAction(string field){
         if(Limited)return null;
         if(field=="Context" && (Voice.EndsWith("+cancel") || Voice=="cancel"))return "cancel";
@@ -93,7 +93,10 @@ internal record Dashboard(string App="",string Reference="",Session Chat=null,Ga
         return new Gauge(label,char.ToUpperInvariant(value[0])+value.Substring(1),"",color,progress);
     }
     public Gauge At(string field){
-        if(field=="Weekly")return Weekly??Short??new Gauge(App,"Usage","Open",Screen.Mint);
+        if(field=="Weekly"){
+            var usage=Weekly??Short??new Gauge(App,"Usage","Open",Screen.Mint);
+            return AppSignal is "Input" or "Running" ? usage with {Foot="App "+AppSignal,Color=AppSignal=="Input"?Screen.Orange:Screen.Mint} : usage;
+        }
         if(field=="Context" && VoiceAction(field)=="cancel")return new Gauge("","Cancel","",Screen.Orange);
         if(field=="Dictate"){
             if(Limited)return new Gauge("Mic","Access","Needed",Screen.Orange);
@@ -107,7 +110,12 @@ internal record Dashboard(string App="",string Reference="",Session Chat=null,Ga
         if(Warning==field)return new Gauge(field,"Use app","",Screen.Orange);
 
         if(field=="Context" && Limited)return new Gauge("Chat","Access","Needed",Screen.Orange);
-        if(Chat==null)return null;
+        if(Chat==null)return field=="Model" && App=="Codex" && Connected
+            ?new Gauge("ChatGPT","Select","Chat",Screen.Dim):null;
+        if(field=="Model" && App=="Codex"){
+            var model=Text("Model",Chat.Model,Screen.Blue)??new Gauge("ChatGPT","Chat","",Screen.Blue);
+            return model with {Foot=Chat.Status,Color=Chat.Status=="Input"?Screen.Orange:Chat.Status=="Running"?Screen.Mint:Screen.Blue};
+        }
         return field switch {
             "Model"=>Text(field,Chat.Model,Screen.Blue),
             "Mode"=>Text(field,Chat.Mode,Screen.Mint),
@@ -174,7 +182,7 @@ internal sealed class ChatStats {
             VoiceConfig.Override(plugin,()=>Local.Focus().StartsWith(saved.App+"\t"+saved.Reference.TrimEnd('\n'),StringComparison.Ordinal)))return;
         if(saved.VoiceAction(field) is string command){VoicePress(saved,field,command);return;}
         string op=field switch{"Mode"=>"--mode","Model"=>"--model","Thinking"=>"--cycle","Approval"=>"--approval",_=>null};
-        if(op!=null && saved.At(field)!=null && saved.Chat!=null){
+        if(op!=null && saved.At(field)!=null && saved.Chat!=null && !(field=="Model" && saved.Chat.Model=="-")){
             if(Interlocked.Exchange(ref queued,1)!=0)return;
             ThreadPool.QueueUserWorkItem(_=>{
                 try{
@@ -233,11 +241,16 @@ internal sealed class ChatStats {
             var limits=quota.Split('\n').Select(l=>Dashboard.Quota(l,now)).Where(x=>x!=null).ToArray();
             Session s=null;
             if(reference!="")s=Dashboard.Match(f,Local.Python("sessions.py",reference,"--focused",app));
+            // Never use an app-level signal to pick a thread or enable actions.
+            var feed=Companion.Read(s==null?Array.Empty<Session>():new[]{s},out bool connected);
+            if(s!=null)s=feed.First(x=>x.Id==s.Id && x.App==app);
+            var appSignal=feed.FirstOrDefault(x=>x.Id=="mx-"+app+"-desktop" ||
+                (app=="Codex" && x.Id=="mx-ChatGPT-desktop"))?.Status??"";
             var shortLimit=limits.FirstOrDefault(x=>!x.Label.Contains("d "));
             var weekly=limits.FirstOrDefault(x=>x.Label.Contains("d "));
             if(weekly!=null && shortLimit!=null && now/6%2==1)weekly=shortLimit;
             var next=new Dashboard(app,reference,s,shortLimit,weekly,
-                reference==failedRef && failureEnds>Environment.TickCount64?failedKey:"",f.Length>6?f[6]:"",f[1]=="unavailable",voice);
+                reference==failedRef && failureEnds>Environment.TickCount64?failedKey:"",f.Length>6?f[6]:"",f[1]=="unavailable",voice,connected,appSignal);
             Publish(next);
         }catch{Publish(new());}
         finally{Interlocked.Exchange(ref busy,0);}
@@ -282,7 +295,7 @@ internal sealed class ChatStats {
         b.DrawText(g.Label,0,0,w,h*22/100,ink,fontSize:w/7);
         int chars=ring?7:10;
         string value=g.Value;
-        if(!ring && value.Length>chars){
+        if(!ring && value.Length>chars && g.Foot.Length==0){
             int cut=value.LastIndexOfAny(new[]{' ','-'},Math.Min(10,value.Length-1));
             if(cut<3)cut=10;
             string first=value.Substring(0,cut),rest=value.Substring(cut).TrimStart(' ','-');
@@ -297,14 +310,32 @@ internal sealed class ChatStats {
     }
 }
 
+internal static class Settings {
+    internal static readonly string Root=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),".mx-keypad");
+    internal const string OwnerPattern=@"[A-Za-z0-9][A-Za-z0-9-]{0,38}";
+    internal static string[] Read(string name,int count){
+        var lines=new string[count];
+        Array.Fill(lines,"");
+        try{
+            var path=Path.Combine(Root,name);
+            if(new FileInfo(path).Length<=16384){
+                int index=0;
+                foreach(var line in File.ReadLines(path).Take(count))lines[index++]=line.Trim();
+            }
+        }catch(Exception ex) when(ex is IOException or UnauthorizedAccessException){}
+        return lines;
+    }
+}
 internal record Workflow(string Title,string Repo,string File){
-    public string Path=>"orimovo/"+Repo+"/actions/workflows/"+File+".yml";
+    public string Path=>Repo+"/actions/workflows/"+File;
     public string Link=>"https://github.com/"+Path;
-    public static readonly Workflow[] All={
-        new("Keyhop","keyhop","ci"),new("VPNhop","vpnhop","ci"),new("Deleg8r","deleg8r","tag-merge"),
-        new("KScript","kscript","ci"),new("kscript-lang","kscript-lang","ci"),new("KS Libs","kscript-libraries","libraries"),
-        new("HopSQL","hopsql","ci"),new("Runner","runner-warden","ci"),new("Orimovo","mx-keypad","build")
-    };
+    public static readonly Workflow[] All=Settings.Read("workflows.txt",9).Select(Parse).ToArray();
+    internal static Workflow Parse(string line){
+        var fields=line.Split('/');
+        if(fields.Length!=3 || !System.Text.RegularExpressions.Regex.IsMatch(line,
+            @"\A"+Settings.OwnerPattern+@"/[a-zA-Z0-9_-][a-zA-Z0-9._-]{0,99}/[a-zA-Z0-9_-][a-zA-Z0-9._-]{0,99}\.ya?ml\z"))return null;
+        return new(fields[1],fields[0]+"/"+fields[1],fields[2]);
+    }
     internal static (string,uint) State(string code)=>code switch{
         "success"=>("Passed",Screen.Mint),"in_progress"=>("Running",Screen.Blue),
         "failure" or "timed_out" or "startup_failure"=>("Failed",0xff807b),
