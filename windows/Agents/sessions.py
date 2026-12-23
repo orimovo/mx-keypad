@@ -6,7 +6,13 @@ import mx_win
 HOME=Path.home()
 UUID=r'[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}'
 def workspace(cwd,origin='',home=HOME):
-    # Use a remote owner ahead of folder names, including for nested worktrees.
+    # Match only explicitly configured GitHub owners.
+    try:
+        config=home/'.mx-keypad'/'owners.txt'
+        if config.stat().st_size>16384:return 'Other'
+        owners=[line.strip().split('\t')[0].lower() for line in config.read_text(encoding='utf-8-sig').splitlines()[:2]]
+    except (OSError, UnicodeError):return 'Other'
+    if not any(owners):return 'Other'
     cwd=mx_win.drive(cwd)
     if not cwd or not mx_win.local(Path(cwd)):return 'Other'
     path=Path(cwd).resolve()
@@ -19,12 +25,9 @@ def workspace(cwd,origin='',home=HOME):
             origin=r.stdout.strip()
         except (OSError,UnicodeError,subprocess.TimeoutExpired):pass
     if origin:
-        match=re.search(r'(?:^|@|://)github\.com[:/]([^/]+)/',origin,re.I)
-        if match:
-            return {'work':'Work','orimovo':'Orimovo'}.get(match[1].lower(),'Other')
-        return 'Other'
-    if home/'Orimovo' in path.parents or path==home/'Orimovo':return 'Orimovo'
-    if home/'Work' in path.parents or home/'Documents'/'Work Docs' in path.parents:return 'Work'
+        match=re.search(r'(?:^|@|://)github\.com[:/]([a-zA-Z0-9][a-zA-Z0-9-]{0,38})/',origin,re.I)
+        if match and match[1].lower() in owners:
+            return 'Workspace'+str(owners.index(match[1].lower())+1)
     return 'Other'
 
 def hierarchy(rows,active):
@@ -76,9 +79,10 @@ def rollout_path(root,raw):
     if not mx_win.local(path) or path.suffix!='.jsonl' or path.is_symlink() or (root/'sessions').resolve() not in path.resolve().parents:return None
     return path if path.is_file() else None
 
-def codex_settings(root,raw,turn,offset,model,effort):
+def codex_settings(root,raw,turn,offset,model,effort,focused=False):
     """Prefer current-turn settings. The thread defaults can differ from actual use."""
     mode=None
+    policy=None
     try:
         path=rollout_path(root,raw)
         if path:
@@ -97,6 +101,7 @@ def codex_settings(root,raw,turn,offset,model,effort):
                     data=event['payload']
                     if data.get('turn_id')!=turn:continue
                     if event['type']=='turn_context':
+                        policy=data.get('approval_policy')
                         model=data.get('model') or model
                         effort=data.get('effort') or data.get('reasoning_effort') or effort
                     collaboration=data.get('collaboration_mode')
@@ -104,7 +109,10 @@ def codex_settings(root,raw,turn,offset,model,effort):
                     mode=data.get('collaboration_mode_kind') or mode
                 except (ValueError,KeyError,TypeError,AttributeError):continue
     except (ValueError,TypeError,OSError,RuntimeError,OverflowError):pass
-    return [setting(x) for x in (model,mode,effort)]
+    row=[setting(x) for x in (model,mode,effort)]
+    if focused:
+        row.append({'on-request':'On request','on-failure':'On failure','never':'Never','untrusted':'Untrusted'}.get(str(policy),'-'))
+    return row
 
 def codex_context(root,raw):
     """Only decode token-count events from a bounded tail of this rollout."""
@@ -221,7 +229,7 @@ def codex(home,focus=None):
             row[3]=next((label for value in names if (label:=display_name(value,''))),row[3])
             row.extend([str(started(created)),str(codex_context(root,rollout))])
             turn,offset=db.execute('select turn_id,'+offset_field+' from hist.thread_turns where thread_id=? order by rollout_ordinal desc limit 1',(ident,)).fetchone() or (None,None)
-            row.extend(codex_settings(root,rollout,turn,offset,model,effort))
+            row.extend(codex_settings(root,rollout,turn,offset,model,effort,bool(focus)))
         yield from hierarchy(rows,active)
 
 def claude_children(home,root):
@@ -267,6 +275,19 @@ def claude_children(home,root):
     for row in hierarchy(rows,active):
         if row is not root:yield row
 
+def desktop_settings(home,host,ident):
+    if not re.fullmatch(r'local_[a-zA-Z0-9-]{1,64}',host):return {}
+    base=(home/'AppData/Roaming' if os.name=='nt' else home/'Library/Application Support')/'Claude/claude-code-sessions'
+    try:
+        files=list(base.glob('*/*/'+host+'.json'))
+        if len(files)!=1:return {}
+        path=files[0]
+        if path.is_symlink() or base.resolve() not in path.resolve().parents or path.stat().st_size>4*1024*1024:return {}
+        info=json.loads(path.read_bytes())
+        if not isinstance(info,dict) or info.get('sessionId')!=host or info.get('cliSessionId')!=ident:return {}
+        return {k:info[k] for k in ('model','effort','permissionMode') if isinstance(info.get(k),str)}
+    except (OSError,ValueError,RecursionError):return {}
+
 def claude(home,focus=None):
     folder=mx_win.claude(home)/'sessions'
     if not folder.is_dir():raise FileNotFoundError
@@ -288,6 +309,14 @@ def claude(home,focus=None):
             start=started(d.get('startedAt'))
             root=['Claude',ident,state,display_name(d.get('name'),Path(cwd).name or 'Claude'),cwd,route,workspace(cwd,home=home),'-',str(start)]
             root.extend(claude_context(home,ident,start))
+            if focus:
+                meta=desktop_settings(home,host,ident)
+                for index,key in [(10,'model'),(12,'effort')]:
+                    value=setting(meta.get(key))
+                    if value!='-':root[index]=value
+                modes={'default':'Ask before edits','acceptEdits':'Accept edits','plan':'Plan mode',
+                       'bypassPermissions':'Bypass permissions','auto':'Auto mode','dontAsk':"Don't ask"}
+                root.append(modes.get(meta.get('permissionMode'),'-'))
             yield root
             if not focus:yield from claude_children(home,root)
         except (KeyError,TypeError,OSError,ValueError):continue

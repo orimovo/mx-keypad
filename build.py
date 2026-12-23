@@ -37,7 +37,6 @@ def package(name):
     if name == 'Agents':
         for folder in ('ci','faces'):
             shutil.copytree(src/folder, root/folder)
-        shutil.copy2(src/'menus.tsv',root)
         for f in (Path('windows/Agents') if WIN else src).glob('*.py'):
             shutil.copy2(f,root)
         shutil.copy2('ai/cli.py',root)

@@ -99,7 +99,7 @@ def main(args):
         return 'failed'
     action,provider,*rest=args
     scope=rest[-1]
-    if provider not in ('Codex','Claude') or scope not in ('All','Work','Orimovo'):
+    if provider not in ('Codex','Claude') or scope not in ('All','Workspace1','Workspace2'):
         return 'failed'
     home=mx_win.codex(Path.home())
     folder=mx_win.desktop(Path.home())/'claude-code-sessions'

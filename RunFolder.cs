@@ -42,11 +42,13 @@ public abstract class RunFolder:PluginDynamicFolder {
     static readonly System.Collections.Concurrent.ConcurrentDictionary<string,byte[]> png=new();
     static byte[] Art(string name)=>png.GetOrAdd(name,k=>File.ReadAllBytes(Path.Combine(root,k+".png")));
     protected RunFolder(int index){
-        slot=index;workflow=Workflow.All[index];key=workflow.Title.Replace(" ","");DisplayName=workflow.Title;GroupName="Orimovo CI";
+        slot=index;workflow=Workflow.All[index];key=workflow==null?"":workflow.Repo+"/"+workflow.File;
+        DisplayName=$"CI {index+1}"+(workflow==null?"":" · "+workflow.Title);GroupName="GitHub Actions";
     }
     public override PluginDynamicFolderNavigation GetNavigationArea(DeviceType _)=>PluginDynamicFolderNavigation.ButtonArea;
     public override IEnumerable<string> GetButtonPressActionNames(DeviceType _)=>Enumerable.Range(0,8).Select(i=>CreateCommandName(i.ToString()));
     public override bool Load(){
+        if(workflow==null)return true;
         lock(gate){monitor?.Dispose();monitor=new Timer(_=>Refresh(),null,500+slot*900,90000);}
         return true;
     }
@@ -66,7 +68,7 @@ public abstract class RunFolder:PluginDynamicFolder {
             Fetch("latest",null,0);
         }
     }
-    string RunUrl(Build b)=>"https://github.com/orimovo/"+workflow.Repo+"/actions/runs/"+b.Id;
+    string RunUrl(Build b)=>"https://github.com/"+workflow.Repo+"/actions/runs/"+b.Id;
     static void Open(string url){
         Local.Open(url);
     }
@@ -123,7 +125,7 @@ public abstract class RunFolder:PluginDynamicFolder {
     public override void RunCommand(string p){
         string link=null;
         lock(gate){
-            if(!active || busy || p=="4")return;
+            if(workflow==null || !active || busy || p=="4")return;
             confirm.Clear();
             switch(p){
                 case "0":link=shown==null?workflow.Link:RunUrl(shown)+(shown.Attempt==latest.Attempt?"":"/attempts/"+shown.Attempt);break;
@@ -139,11 +141,19 @@ public abstract class RunFolder:PluginDynamicFolder {
     public override BitmapImage GetButtonImage(PluginImageSize size){
         using var b=new BitmapBuilder(size);
         string status;lock(gate)status=Workflow.State(loaded?latest?.Status:"loading").Item1;
-        foreach(var layer in new[]{key,status})b.DrawImage(Art(layer),0,0,b.Width,b.Height,BitmapRotation.None);
+        b.Clear(0xff101826u);
+        string title=workflow?.Title??"Set up";
+        b.DrawText($"CI {slot+1}",0,b.Height/6,b.Width,b.Height/3,BitmapColor.FromRgb(Screen.Blue),fontSize:b.Width/5);
+        b.DrawText(title[..Math.Min(10,title.Length)],0,b.Height/2,b.Width,b.Height/3,BitmapColor.White,fontSize:b.Width/7);
+        if(workflow!=null)b.DrawImage(Art(status),0,0,b.Width,b.Height,BitmapRotation.None);
         return b.ToImage();
     }
     public override BitmapImage GetCommandImage(string p,PluginImageSize size){
         using var b=new BitmapBuilder(size);b.Clear(0xff101826u);
+        if(workflow==null){
+            if(p=="3")b.DrawText("Not set",0,0,b.Width,b.Height,BitmapColor.White,fontSize:b.Width/6);
+            return b.ToImage();
+        }
         Build s,last;string msg;bool armed;
         lock(gate){s=shown;last=latest;armed=confirm.Armed(s,Now);msg=note;}
         var art=p switch{
@@ -155,7 +165,7 @@ public abstract class RunFolder:PluginDynamicFolder {
         if(art!=null)b.DrawImage(Art(art),0,0,w,h,BitmapRotation.None);
         else if(p=="3" || p=="6"){
             var (label,color)=Workflow.State(s?.Status);
-            string top=p=="3"?workflow.Title:"Attempt";
+            string top=p=="3"?workflow.Title[..Math.Min(10,workflow.Title.Length)]:"Attempt";
             string value=p=="3"?(s==null?"":("#"+s.Number)):(s==null?"":$"{s.Attempt}/{last.Attempt}");
             string foot=p=="3"?(msg!=""?msg:label):"Refresh";
             b.DrawText(top,0,0,w,h/3,BitmapColor.White,fontSize:top.Length>9?w/7:w/6);
@@ -165,12 +175,12 @@ public abstract class RunFolder:PluginDynamicFolder {
         return b.ToImage();
     }
 }
-public sealed class CIKeyhop : RunFolder {public CIKeyhop():base(0){}}
-public sealed class CIVPNhop : RunFolder {public CIVPNhop():base(1){}}
-public sealed class CIDeleg8r : RunFolder {public CIDeleg8r():base(2){}}
-public sealed class CIKScript : RunFolder {public CIKScript():base(3){}}
-public sealed class CIKScriptLang : RunFolder {public CIKScriptLang():base(4){}}
-public sealed class CIKSLibs : RunFolder {public CIKSLibs():base(5){}}
-public sealed class CIHopSQL : RunFolder {public CIHopSQL():base(6){}}
-public sealed class CIRunner : RunFolder {public CIRunner():base(7){}}
-public sealed class CIOrimovo : RunFolder {public CIOrimovo():base(8){}}
+public sealed class CI1 : RunFolder {public CI1():base(0){}}
+public sealed class CI2 : RunFolder {public CI2():base(1){}}
+public sealed class CI3 : RunFolder {public CI3():base(2){}}
+public sealed class CI4 : RunFolder {public CI4():base(3){}}
+public sealed class CI5 : RunFolder {public CI5():base(4){}}
+public sealed class CI6 : RunFolder {public CI6():base(5){}}
+public sealed class CI7 : RunFolder {public CI7():base(6){}}
+public sealed class CI8 : RunFolder {public CI8():base(7){}}
+public sealed class CI9 : RunFolder {public CI9():base(8){}}

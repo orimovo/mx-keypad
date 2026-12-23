@@ -1,4 +1,4 @@
-"""Orimovo keypad CI operations. Only the confirmed cancel action can make a write."""
+"""GitHub keypad CI operations. Only the confirmed cancel action can make a write."""
 import json
 import os
 import re
@@ -7,17 +7,6 @@ import sys
 import time
 
 
-WORKFLOWS = {
-    'Keyhop': ('keyhop', 'ci'),
-    'VPNhop': ('vpnhop', 'ci'),
-    'Deleg8r': ('deleg8r', 'tag-merge'),
-    'KScript': ('kscript', 'ci'),
-    'kscript-lang': ('kscript-lang', 'ci'),
-    'KSLibs': ('kscript-libraries', 'libraries'),
-    'HopSQL': ('hopsql', 'ci'),
-    'Runner': ('runner-warden', 'ci'),
-    'Orimovo': ('mx-keypad', 'build'),
-}
 ACTIVE = {'queued', 'in_progress', 'pending', 'requested', 'waiting'}
 FAILED = {'failure', 'timed_out', 'startup_failure'}
 
@@ -28,10 +17,10 @@ def positive(value):
 
 class Workflow:
     def __init__(self, key):
-        repo, file = WORKFLOWS[key]
-        self.repo = 'orimovo/' + repo
+        if not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9-]{0,38}/[a-zA-Z0-9_-][a-zA-Z0-9._-]{0,99}/[a-zA-Z0-9_-][a-zA-Z0-9._-]{0,99}\.ya?ml', key):
+            raise ValueError('Invalid workflow')
+        self.repo,self.file = key.rsplit('/',1)
         self.base = 'repos/' + self.repo + '/actions/'
-        self.file = file + '.yml'
         self.deadline = time.monotonic() + 13
 
     def request(self, endpoint, method='GET'):

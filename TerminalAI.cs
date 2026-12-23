@@ -58,7 +58,7 @@ internal record TerminalState(string App="",string Pid="",string Title="",string
         string[] row=Data.TrimEnd('\r','\n').Split('\t');
         string Field(int i,string fallback="Unknown")=>row.Length==5 && row[i] is not ("" or "-")?row[i]:fallback;
         return index switch {
-            0=>new("Model",Field(0,"/model"),"",Screen.Blue),
+            0=>new("Model",Dashboard.ModelLabel(Field(0,"/model")),"",Screen.Blue),
             1=>new("Mode",Field(3),"",Screen.Mint),
             2=>new("Thinking",Field(1),"",Screen.Blue),
             3=>Short??new("Plan","Usage","Open",Screen.Mint),

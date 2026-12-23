@@ -17,25 +17,29 @@ public sealed class MXAgentsPlugin : Plugin {
     public override void Unload() {}
 }
 
-internal record Session(string App, string Id, string Status, string Label, string Folder, string Route, string Scope="Other", string Parent="-",long Started=0,int Context=-1,string Model="-",string Mode="-",string Effort="-") {
+internal record Session(string App, string Id, string Status, string Label, string Folder, string Route, string Scope="Other", string Parent="-",long Started=0,int Context=-1,string Model="-",string Mode="-",string Effort="-",string Permission="-") {
     public string Short => Id.Length>=8 ? Id.Substring(Id.Length-4,4).ToUpperInvariant() : "";
     public static Session[] Read()=>Parse(Local.Python("sessions.py",null));
     public static Session[] Parse(string data)=>data.Split('\n',StringSplitOptions.RemoveEmptyEntries)
-        .Select(line=>line.Split('\t')).Where(v=>v.Length==13)
+        .Select(line=>line.Split('\t')).Where(v=>v.Length is 13 or 14)
         .Select(v=>new Session(v[0],v[1],v[2],v[3],v[4],v[5],v[6],v[7],
-            long.TryParse(v[8],out long started)?started:0,int.TryParse(v[9],out int used)?used:-1,v[10],v[11],v[12])).ToArray();
+            long.TryParse(v[8],out long started)?started:0,int.TryParse(v[9],out int used)?used:-1,v[10],v[11],v[12],v.Length==14?v[13]:"-")).ToArray();
 }
 internal static class Companion {
     internal record Event(string provider,string id,string status,double time,string parent=null);
     internal record Snapshot(double time,Event[] events);
     static readonly string file=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),".mx-keypad","live.json");
-    internal static Session[] Read(Session[] source){
+    internal static Session[] Read(Session[] source)=>Read(source,out _);
+    internal static Session[] Read(Session[] source,out bool connected){
+        connected=false;
         try{
             var info=new FileInfo(file);
             if(!info.Exists || info.Length>196608 || info.LinkTarget!=null)return source;
             using var stream=new FileStream(file,FileMode.Open,FileAccess.Read,FileShare.ReadWrite|FileShare.Delete);
-            return Merge(source,System.Text.Json.JsonSerializer.Deserialize<Snapshot>(stream),
-                DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()/1000d);
+            var snapshot=System.Text.Json.JsonSerializer.Deserialize<Snapshot>(stream);
+            double now=DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()/1000d;
+            connected=snapshot?.events!=null && snapshot.events.Length<=256 && now-snapshot.time is >= -5 and <=15;
+            return Merge(source,snapshot,now);
         }catch(Exception e) when(e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException){return source;}
     }
     internal static Session[] Merge(Session[] source,Snapshot snapshot,double now){
@@ -80,7 +84,7 @@ internal class Screen {
     public bool Loaded;
     public string Scope="All";
     public bool FromMenu;
-    public static readonly string[] Scopes={"All","Work","Orimovo"};
+    public static readonly string[] Scopes={"All","Workspace1","Workspace2"};
     Session[] raw=Array.Empty<Session>();
     Session[] library=Array.Empty<Session>();
     Session pinned;
@@ -284,15 +288,41 @@ internal class Screen {
     }
 }
 public sealed class Agents : WorkspaceFolder {public Agents():base(null){}}
-public sealed class Work : WorkspaceFolder {public Work():base("Work"){}}
-public sealed class Orimovo : WorkspaceFolder {public Orimovo():base("Orimovo"){}}
+public sealed class Workspace1 : WorkspaceFolder {public Workspace1():base("Workspace1"){}}
+public sealed class Workspace2 : WorkspaceFolder {public Workspace2():base("Workspace2"){}}
 
 internal sealed class Menu {
-    internal readonly string[][] Buttons;
-    public Menu(string root,string scope) {
-        Buttons=File.ReadAllLines(Path.Combine(root,"menus.tsv"))
-            .Select(l=>l.Split('\t')).Where(a=>a.Length==3 && a[0]==scope).ToArray();
-        if(Buttons.Length!=16)throw new InvalidDataException();
+    internal readonly string[][] Buttons=Enumerable.Range(0,16).Select(_=>new[]{"","",""}).ToArray();
+    internal readonly string Title;
+    internal readonly byte[] Icon;
+
+    internal Menu(string scope){
+        int slot=scope=="Workspace1"?1:2;
+        Title=$"Workspace {slot}";
+        var row=Settings.Read("owners.txt",2)[slot-1].Split('\t');
+        string owner=row[0];
+        if(!System.Text.RegularExpressions.Regex.IsMatch(owner,@"\A"+Settings.OwnerPattern+@"\z"))return;
+        Title=row.Length>1 && row[1].Length is >0 and <=32 && !row[1].Any(char.IsControl)?row[1]:owner;
+        Icon=ReadIcon(Path.Combine(Settings.Root,$"workspace{slot}.png"));
+        Buttons[0]=new[]{"","Agents","agents"};
+        string pulls="https://github.com/pulls?q=is%3Aopen+is%3Apr+org%3A"+owner;
+        Buttons[1]=new[]{"","My PRs",pulls+"+author%3A%40me"};
+        Buttons[2]=new[]{"","Reviews",pulls+"+review-requested%3A%40me"};
+        int index=3;
+        foreach(var wf in Workflow.All){
+            if(wf==null || !wf.Repo.StartsWith(owner+"/",StringComparison.OrdinalIgnoreCase))continue;
+            Buttons[index++]=new[]{"CI",wf.Title,wf.Link};
+        }
+    }
+    static byte[] ReadIcon(string path){
+        try{
+            if(new FileInfo(path).Length is <33 or >1048576)return null;
+            var data=File.ReadAllBytes(path);
+            if(!data.AsSpan().StartsWith(new byte[]{137,80,78,71,13,10,26,10,0,0,0,13,73,72,68,82}))return null;
+            for(int i=16;i<=20;i+=4)
+                if(System.Buffers.Binary.BinaryPrimitives.ReadInt32BigEndian(data.AsSpan(i,4)) is <1 or >1024)return null;
+            return data;
+        }catch(Exception ex) when(ex is IOException or UnauthorizedAccessException){return null;}
     }
 }
 
@@ -326,13 +356,13 @@ public abstract class WorkspaceFolder : PluginDynamicFolder {
     }
     void StopPolling(){timer?.Dispose();timer=null;animation?.Dispose();animation=null;expiry?.Dispose();expiry=null;}
     
-    internal virtual string MenuRoot=>Root;
+
     protected WorkspaceFolder(string workspace){
         // Match legacy hosts which consult Navigation before the device-specific method.
 #pragma warning disable CS0618
         Navigation=GetNavigationArea(DeviceType.Loupedeck70);
 #pragma warning restore CS0618
-        scope=workspace;DisplayName=workspace??"Agents"; GroupName="Sessions";
+        scope=workspace;menu=workspace==null?null:new Menu(workspace);DisplayName=menu?.Title??"Agents"; GroupName="Sessions";
         panel=scope==null?-1:0;
     }
     public override PluginDynamicFolderNavigation GetNavigationArea(DeviceType _) => PluginDynamicFolderNavigation.EncoderArea;
@@ -340,7 +370,7 @@ public abstract class WorkspaceFolder : PluginDynamicFolder {
         Enumerable.Range(0,8).Select(i=>i.ToString()).Prepend(UpKey);
     internal string[] Parameters(){
         lock(gate)return panel<0?ButtonParameters().ToArray():
-            Enumerable.Range(0,2).SelectMany(page=>new[]{UpKey+page}.Concat(Enumerable.Range(0,8).Select(i=>"m"+(8*page+i)))).ToArray();
+            Enumerable.Range(0,menu.Buttons.Skip(8).Any(b=>b[2]!="")?2:1).SelectMany(page=>new[]{UpKey+page}.Concat(Enumerable.Range(0,8).Select(i=>"m"+(8*page+i)))).ToArray();
     }
     public override IEnumerable<string> GetButtonPressActionNames(DeviceType _) =>Parameters().Select(p=>CreateCommandName(p));
     internal virtual void LayoutChanged()=>ButtonActionNamesChanged();
@@ -362,8 +392,7 @@ public abstract class WorkspaceFolder : PluginDynamicFolder {
         lock(gate){
             upHeld=false;actionHeld=false;
             ResetView();
-            if(scope!=null)menu=new Menu(MenuRoot,scope);
-            else StartPolling();
+            if(scope==null)StartPolling();
         }
         if(scope!=null)LayoutChanged();
         // The host can reuse images from the previous visit for the same nine keys.
@@ -521,19 +550,31 @@ public abstract class WorkspaceFolder : PluginDynamicFolder {
         b.DrawImage(File.ReadAllBytes(Path.Combine(Root,"keys",name+".png")),0,0,b.Width,b.Height,BitmapRotation.None);
         return b.ToImage();
     }
-    public override BitmapImage GetButtonImage(PluginImageSize size)=>Art(scope??"Agents",size);
+    public override BitmapImage GetButtonImage(PluginImageSize size){
+        if(menu==null)return Art("Agents",size);
+        if(menu.Icon!=null){
+            try{
+                using var b=new BitmapBuilder(size);
+                b.Clear(0xff101826u);
+                int side=Math.Min(b.Width,b.Height)*2/3;
+                b.DrawImage(menu.Icon,(b.Width-side)/2,b.Height/20,side,side,BitmapRotation.None);
+                b.DrawText(Marquee(menu.Title,0,11),0,b.Height*73/100,b.Width,b.Height*27/100,BitmapColor.White,fontSize:menu.Title.Length>8?b.Width/8:b.Width/6);
+                return b.ToImage();
+            }catch(Exception ex){Log.Error("Workspace icon: "+ex.GetType().Name);}
+        }
+        return Draw(new Key("",Marquee(menu.Title,0,11),"",Screen.Blue),size,0);
+    }
     public override BitmapImage GetCommandImage(string parameter, PluginImageSize size) {
-        if(Back(parameter))return Art(scope=="Orimovo"?"OrbitBack":"Back",size);
+        if(Back(parameter))return Art("Back",size);
         if(!Slot(parameter,out var i))return Draw(null,size,0);
         Key key;
         lock(gate){
             if(parameter.StartsWith("m")!=(panel>=0))return Draw(null,size,0);
             if(panel>=0){
-                menu??=new Menu(MenuRoot,scope);
                 var item=menu.Buttons[i];
-                if(item[2] is "back" or "more")return Draw(null,size,0);
+                if(item[2]=="")return Draw(null,size,0);
+                if(item[0]=="CI")return Draw(new Key("",Marquee(item[1],0),"",Screen.Blue),size,0);
                 string image=item[1];
-                if(scope=="Orimovo" && image is "Agents" or "My PRs" or "Reviews" or "More")image="Orbit"+image;
                 return Art(image,size);
             }
             key=view.KeyAt(i);
