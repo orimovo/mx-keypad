@@ -265,6 +265,18 @@ internal sealed class ChatStats {
         int w=b.Width,h=b.Height;
         b.Clear(0xff101826u);
         if(g==null)return b.ToImage();
+        if(g.Label=="Approval" && g.Value!="Use app"){
+            var label=g.Value.ToLowerInvariant() switch{
+                "choose"=>"Approval","ask for approval"=>"Ask first","approve for me"=>"Auto review",
+                "default permissions"=>"Default","custom · auto-review"=>"Custom",
+                "ask before edits"=>"Ask first","edit automatically"=>"Auto edits",
+                "bypass permissions"=>"Bypass",_=>g.Value
+            };
+            b.DrawImage(File.ReadAllBytes(Path.Combine(Local.Root,"keys","Approval.png")),0,0,w,h,BitmapRotation.None);
+            var inkLabel=label.ToLowerInvariant() is "full access" or "bypass"?BitmapColor.FromRgb(Screen.Orange):BitmapColor.White;
+            b.DrawText(label,0,h*66/100,w,h*32/100,inkLabel,fontSize:Math.Min(w/5,(int)(w*1.53/label.Length)));
+            return b.ToImage();
+        }
         string icon=g.Label switch {
             "" when g.Value is "Dictate" or "Dictating" or "Cancel" or "Send" or "Finish"=>g.Value,
             "Mode"=>g.Value.ToLowerInvariant() switch {
